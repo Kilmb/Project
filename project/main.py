@@ -4,9 +4,12 @@ import random
 import pygame
 from graphics import (
     BG_COLOR,
-    draw_ded_moroz,
+    draw_christmas_monkey,
     draw_fancy_gift,
+    draw_ornament,
     draw_rotating_star,
+    draw_speech_bubble,
+    draw_tinsel_tuft,
 )
 
 pygame.init()
@@ -37,7 +40,7 @@ BASE_W, BASE_H = 800, 700
 screen = pygame.display.set_mode((BASE_W, BASE_H), pygame.RESIZABLE)
 canvas = pygame.Surface((BASE_W, BASE_H))
 
-pygame.display.set_caption("Волшебная 3D ёлка и Дед Мороз")
+pygame.display.set_caption("Волшебная 3D ёлка")
 clock = pygame.time.Clock()
 
 SNOW_GROUND = (235, 245, 255)
@@ -51,6 +54,12 @@ ORNAMENT_COLORS = [
     (240, 180, 20),
     (180, 50, 220),
     (255, 100, 150),
+]
+
+TINSEL_COLORS = [
+    (235, 240, 250),
+    (255, 215, 60),
+    (110, 215, 255),
 ]
 
 font_l1 = pygame.font.SysFont(
@@ -75,6 +84,7 @@ glow_h = full_rect.height + 36
 text_glow = pygame.Surface((glow_w, glow_h), pygame.SRCALPHA)
 pygame.draw.ellipse(text_glow, (255, 215, 0, 45), (0, 0, glow_w, glow_h))
 glow_rect = text_glow.get_rect(center=full_rect.center)
+glow_rect.y += 8
 
 snow_font = pygame.font.SysFont(
     ["segoe print", "comic sans ms", "arial"], 32, bold=True, italic=True
@@ -90,9 +100,24 @@ snow_ridge = pygame.transform.rotate(
 )
 SNOW_TEXT_POS = (635, 642)
 
+EGE_PHRASES = [
+    "ЕГЭ по инфе: 100 баллов! [0 errors]",
+    "while ege != 100: study()",
+    "Продолжаем учиться на kod101!",
+    "import happy_2027 as holiday"
+]
+
+bubble_font = pygame.font.SysFont(["consolas", "courier new", "arial"], 16, bold=True)
+cached_bubbles = [
+    bubble_font.render(phrase, True, (140, 245, 180)) for phrase in EGE_PHRASES
+]
+current_phrase_idx = -1
+bubble_timer = 0
+
 CENTER_X = 460
 STAR_Y = 110
 TREE_BASE_Y = 580
+MONKEY_POS = (95, 605)
 rotation_angle = 0.0
 ROTATION_SPEED = 0.02
 
@@ -134,21 +159,50 @@ for idx, (top_y, bot_y, max_r) in enumerate(tiers):
                     thickness,
                 ))
 
+ornament_rings_by_tier = [
+    [(0.42, 4), (0.78, 6)],
+    [(0.38, 6), (0.65, 8), (0.90, 10)],
+    [(0.36, 8), (0.62, 10), (0.88, 12)],
+]
+
+color_counter = 0
 for idx, (top_y, bot_y, max_r) in enumerate(tiers):
-    for _ in range(12 + idx * 6):
-        t = random.uniform(0.2, 0.95)
+    rings = ornament_rings_by_tier[idx]
+    for ring_idx, (t, count) in enumerate(rings):
         y = top_y + t * (bot_y - top_y)
-        r = max_r * t + 6
-        angle = random.uniform(0, 2 * math.pi)
-        color = random.choice(ORNAMENT_COLORS)
-        tree_elements.append(("ORNAMENT", (r, y, angle), color, 8))
+        r = max_r * t - 2
+        angle_offset = (math.pi / count) * (ring_idx % 2) + idx * 0.35
+        for i in range(count):
+            angle = (2 * math.pi * i / count) + angle_offset
+            color = ORNAMENT_COLORS[color_counter % len(ORNAMENT_COLORS)]
+            color_counter += 1
+            tree_elements.append(("ORNAMENT", (r, y, angle), color, 9))
+
+tinsel_points = 230
+for i in range(tinsel_points):
+    t = i / tinsel_points
+    y = 140 + t * (545 - 140)
+    r_at_y = 0
+    for top_y, bot_y, max_r in tiers:
+        if top_y <= y <= bot_y:
+            tier_t = (y - top_y) / (bot_y - top_y)
+            r_at_y = max(r_at_y, max_r * tier_t)
+    r = r_at_y + 2
+    angle = t * 7 * math.pi + math.sin(t * 28) * 0.06
+    tinsel_col = TINSEL_COLORS[int(t * 3) % len(TINSEL_COLORS)]
+    tree_elements.append(("TINSEL", (r, y, angle), tinsel_col, i))
 
 garland_points = 115
 for i in range(garland_points):
     t = i / garland_points
     y = 135 + t * (550 - 135)
-    r = 305 * ((y - 110) / (560 - 110)) * 0.98
-    angle = t * 6 * math.pi
+    r_at_y = 0
+    for top_y, bot_y, max_r in tiers:
+        if top_y <= y <= bot_y:
+            tier_t = (y - top_y) / (bot_y - top_y)
+            r_at_y = max(r_at_y, max_r * tier_t)
+    r = max(5, r_at_y - 5)
+    angle = -t * 6 * math.pi + 1.2
     tree_elements.append(("GARLAND", (r, y, angle), None, i))
 
 gifts = [
@@ -214,7 +268,7 @@ snowflakes = [
 
 hint_font = pygame.font.SysFont("arial", 18)
 hint_text = hint_font.render(
-    "Нажмите на звезду, чтобы зажечь магию!", True, (200, 210, 230)
+    "Нажмите на звезду (а потом кликайте на мартышку!)", True, (200, 210, 230)
 )
 
 
@@ -241,8 +295,13 @@ while running:
     virt_mx = (raw_mx - offset_x) / scale if scale > 0 else 0
     virt_my = (raw_my - offset_y) / scale if scale > 0 else 0
 
-    star_rect = pygame.Rect(CENTER_X - 30, STAR_Y - 30, 60, 60)
+    star_rect = pygame.Rect(CENTER_X - 32, STAR_Y - 32, 64, 64)
     is_star_hovered = star_rect.collidepoint((virt_mx, virt_my))
+
+    monkey_rect = pygame.Rect(
+        MONKEY_POS[0] - 48, MONKEY_POS[1] - 130, 105, 135
+    )
+    is_monkey_hovered = monkey_rect.collidepoint((virt_mx, virt_my))
 
     for event in pygame.event.get():
         if event.type == pygame.QUIT:
@@ -254,11 +313,37 @@ while running:
         elif event.type == MUSIC_END:
             play_next_track()
         elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
-            if is_star_hovered and state == "IDLE":
-                state = "MAGIC"
-                magic_y = TREE_BASE_Y + 20
-                magic_timer = 0
-                play_next_track()
+            if is_star_hovered:
+                if state == "IDLE":
+                    state = "MAGIC"
+                    magic_y = TREE_BASE_Y + 20
+                    magic_timer = 0
+                    play_next_track()
+                    current_phrase_idx = 0
+                    bubble_timer = 240
+                else:
+                    play_next_track()
+                    for _ in range(30):
+                        magic_particles.append([
+                            CENTER_X,
+                            STAR_Y,
+                            random.uniform(-4.0, 4.0),
+                            random.uniform(-4.0, 4.0),
+                            random.randint(20, 40),
+                        ])
+            elif is_monkey_hovered:
+                current_phrase_idx = (current_phrase_idx + 1) % len(
+                    cached_bubbles
+                )
+                bubble_timer = 240
+                for _ in range(22):
+                    magic_particles.append([
+                        MONKEY_POS[0] + 18,
+                        MONKEY_POS[1] - 45,
+                        random.uniform(-3.0, 3.5),
+                        random.uniform(-4.5, -1.0),
+                        random.randint(25, 45),
+                    ])
 
     canvas.fill(BG_COLOR)
 
@@ -273,8 +358,13 @@ while running:
 
     pygame.draw.rect(canvas, TRUNK_COLOR, (CENTER_X - 18, 220, 36, 370))
 
-    draw_ded_moroz(
-        canvas, 130, 595, tick, is_magic=(state in ("MAGIC", "SNOW"))
+    draw_christmas_monkey(
+        canvas,
+        MONKEY_POS[0],
+        MONKEY_POS[1],
+        tick,
+        is_magic=(state in ("MAGIC", "SNOW") or bubble_timer > 0),
+        is_hovered=is_monkey_hovered,
     )
 
     projected_items = []
@@ -323,18 +413,17 @@ while running:
             )
             pygame.draw.line(canvas, shaded_col, (sx1, sy1), (sx2, sy2), extra)
 
+        elif item_type == "TINSEL":
+            sx, sy = pos
+            draw_tinsel_tuft(
+                canvas, sx, sy, color, depth_factor, is_front=(z > 0)
+            )
+
         elif item_type == "ORNAMENT":
             sx, sy = pos
-            shaded_col = (
-                int(color[0] * depth_factor),
-                int(color[1] * depth_factor),
-                int(color[2] * depth_factor),
+            draw_ornament(
+                canvas, sx, sy, extra, color, depth_factor, is_front=(z > 0)
             )
-            pygame.draw.circle(canvas, shaded_col, (sx, sy), extra)
-            if z > 0:
-                pygame.draw.circle(
-                    canvas, (255, 255, 255), (sx - 3, sy - 3), 2
-                )
 
         elif item_type == "GARLAND":
             sx, sy = pos
@@ -433,15 +522,15 @@ while running:
             pygame.draw.circle(canvas, color, (int(p[0]), int(p[1])), size)
 
     star_color = (
-        STAR_HOVER if (is_star_hovered and state == "IDLE") else GOLD
+        STAR_HOVER if is_star_hovered else GOLD
     )
     if state == "SNOW":
-        glow_surf = pygame.Surface((120, 120), pygame.SRCALPHA)
-        pygame.draw.circle(glow_surf, (255, 230, 100, 80), (60, 60), 45)
-        canvas.blit(glow_surf, (CENTER_X - 60, STAR_Y - 60))
+        glow_surf = pygame.Surface((130, 130), pygame.SRCALPHA)
+        pygame.draw.circle(glow_surf, (255, 230, 100, 85), (65, 65), 48)
+        canvas.blit(glow_surf, (CENTER_X - 65, STAR_Y - 65))
 
     draw_rotating_star(
-        canvas, (CENTER_X, STAR_Y), 28, 12, star_color, rotation_angle * 1.5
+        canvas, (CENTER_X, STAR_Y), 31, 13, star_color, rotation_angle * 1.5
     )
 
     if state == "SNOW":
@@ -460,6 +549,17 @@ while running:
         canvas.blit(t1, rect_l1)
         canvas.blit(s2, (rect_l2.x + 2, rect_l2.y + 2))
         canvas.blit(t2, rect_l2)
+
+    if bubble_timer > 0 and current_phrase_idx >= 0:
+        bubble_timer -= 1
+        alpha = min(255, bubble_timer * 8) if bubble_timer < 32 else 255
+        draw_speech_bubble(
+            canvas,
+            cached_bubbles[current_phrase_idx],
+            MONKEY_POS[0],
+            MONKEY_POS[1] - 135,
+            alpha=alpha,
+        )
 
     if state == "IDLE":
         canvas.blit(hint_text, (20, 20))
