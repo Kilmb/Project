@@ -5,20 +5,126 @@ BG_COLOR = (10, 15, 35)
 
 
 def draw_rotating_star(surface, center, outer_r, inner_r, color, angle_rot):
-    points = []
+    cx, cy = center
     scale_x = math.cos(angle_rot)
+    if abs(scale_x) < 0.06:
+        effective_scale = 0.06 if scale_x >= 0 else -0.06
+    else:
+        effective_scale = scale_x
+
+    pts = []
     for i in range(10):
         a = math.radians(i * 36 - 90)
         r = outer_r if i % 2 == 0 else inner_r
-        effective_scale = (
-            scale_x
-            if abs(scale_x) > 0.25
-            else (0.25 if scale_x >= 0 else -0.25)
+        x = cx + r * math.cos(a) * effective_scale
+        y = cy + r * math.sin(a)
+        pts.append((x, y))
+
+    light_col = (
+        min(255, color[0] + 45),
+        min(255, color[1] + 45),
+        min(255, color[2] + 90),
+    )
+    dark_col = (
+        max(0, int(color[0] * 0.72)),
+        max(0, int(color[1] * 0.68)),
+        max(0, int(color[2] * 0.45)),
+    )
+    outline_col = (
+        max(0, int(color[0] * 0.55)),
+        max(0, int(color[1] * 0.50)),
+        max(0, int(color[2] * 0.30)),
+    )
+
+    for i in range(10):
+        p1 = pts[i]
+        p2 = pts[(i + 1) % 10]
+        is_lit = (i % 2 == 0) if effective_scale > 0 else (i % 2 != 0)
+        facet_color = light_col if is_lit else dark_col
+        pygame.draw.polygon(surface, facet_color, [(cx, cy), p1, p2])
+
+    pygame.draw.polygon(surface, outline_col, pts, 1)
+    for i in range(0, 10, 2):
+        pygame.draw.line(surface, (255, 255, 225), (cx, cy), pts[i], 1)
+
+
+def draw_ornament(surface, x, y, radius, color, depth_factor, is_front):
+    base_col = (
+        int(color[0] * depth_factor),
+        int(color[1] * depth_factor),
+        int(color[2] * depth_factor),
+    )
+    dark_col = (
+        max(0, int(base_col[0] * 0.65)),
+        max(0, int(base_col[1] * 0.65)),
+        max(0, int(base_col[2] * 0.65)),
+    )
+    mid_light = (
+        min(255, int(base_col[0] * 1.22 + 25)),
+        min(255, int(base_col[1] * 1.22 + 25)),
+        min(255, int(base_col[2] * 1.22 + 25)),
+    )
+
+    cap_w = max(4, int(radius * 0.7))
+    cap_h = max(3, int(radius * 0.45))
+    cap_col = (
+        int(235 * depth_factor),
+        int(195 * depth_factor),
+        int(40 * depth_factor),
+    )
+    pygame.draw.circle(
+        surface, cap_col, (x, y - radius - cap_h + 1), max(2, cap_w // 3), 1
+    )
+    pygame.draw.rect(
+        surface,
+        cap_col,
+        (x - cap_w // 2, y - radius - cap_h // 2, cap_w, cap_h),
+        border_radius=1,
+    )
+
+    pygame.draw.circle(surface, dark_col, (x, y), radius)
+    pygame.draw.circle(
+        surface, base_col, (x - 1, y - 1), max(1, radius - 1)
+    )
+    if radius >= 5:
+        pygame.draw.circle(
+            surface,
+            mid_light,
+            (x - radius // 3, y - radius // 3),
+            max(2, int(radius * 0.52)),
         )
-        x = center[0] + r * math.cos(a) * effective_scale
-        y = center[1] + r * math.sin(a)
-        points.append((x, y))
-    pygame.draw.polygon(surface, color, points)
+
+    if is_front:
+        glare_x = x - max(2, int(radius * 0.38))
+        glare_y = y - max(2, int(radius * 0.38))
+        pygame.draw.circle(
+            surface, (255, 255, 255), (glare_x, glare_y), max(1, radius // 4)
+        )
+        pygame.draw.circle(
+            surface,
+            (255, 255, 255),
+            (glare_x + max(2, radius // 3), glare_y - 1),
+            1,
+        )
+
+
+def draw_tinsel_tuft(surface, x, y, color, depth_factor, is_front):
+    base_col = (
+        int(color[0] * depth_factor),
+        int(color[1] * depth_factor),
+        int(color[2] * depth_factor),
+    )
+    bright_col = (
+        min(255, int(base_col[0] + 65)),
+        min(255, int(base_col[1] + 65)),
+        min(255, int(base_col[2] + 65)),
+    )
+    pygame.draw.line(surface, base_col, (x - 6, y - 3), (x + 6, y + 3), 2)
+    pygame.draw.line(surface, base_col, (x - 6, y + 3), (x + 6, y - 3), 2)
+    pygame.draw.line(surface, bright_col, (x - 3, y - 5), (x + 3, y + 5), 1)
+    pygame.draw.line(surface, bright_col, (x + 3, y - 5), (x - 3, y + 5), 1)
+    if is_front:
+        pygame.draw.circle(surface, (255, 255, 255), (x, y), 1)
 
 
 def draw_fancy_gift(surface, gift):
@@ -116,103 +222,177 @@ def draw_fancy_gift(surface, gift):
     pygame.draw.circle(surface, rib_col, (cx, bow_y), knot_r)
 
 
-def draw_ded_moroz(surface, x, y, tick, is_magic):
-    RED = (195, 25, 40)
-    DARK_RED = (150, 15, 30)
+def draw_christmas_monkey(surface, x, y, tick, is_magic, is_hovered=False):
+    FUR_DARK = (115, 68, 38)
+    FUR_LIGHT = (232, 188, 142)
+    RED = (205, 30, 45)
+    GREEN = (30, 145, 65)
     WHITE = (248, 250, 255)
-    FACE = (255, 215, 185)
     GOLD = (255, 215, 0)
-    STAFF_COL = (180, 220, 255)
+    LAPTOP_SILVER = (205, 215, 230)
+    LAPTOP_DARK = (45, 55, 75)
 
-    bob = int(math.sin(tick * 0.08) * 2) if is_magic else 0
+    bob = (
+        int(math.sin(tick * 0.14) * 3)
+        if is_magic
+        else int(math.sin(tick * 0.05) * 1)
+    )
     by = y + bob
 
-    shadow = pygame.Surface((110, 20), pygame.SRCALPHA)
-    pygame.draw.ellipse(shadow, (170, 190, 215, 170), (0, 0, 110, 20))
+    shadow = pygame.Surface((115, 20), pygame.SRCALPHA)
+    pygame.draw.ellipse(shadow, (170, 190, 215, 175), (0, 0, 115, 20))
     surface.blit(shadow, (x - 55, y - 8))
 
-    pygame.draw.ellipse(surface, (180, 30, 45), (x - 58, by - 65, 48, 58))
-    pygame.draw.rect(
-        surface, GOLD, (x - 42, by - 66, 16, 6), border_radius=2
+    tail_wave = (
+        int(math.sin(tick * 0.12) * 5)
+        if is_magic
+        else int(math.sin(tick * 0.05) * 2)
     )
-    pygame.draw.polygon(
-        surface,
-        (180, 30, 45),
-        [(x - 42, by - 66), (x - 26, by - 66), (x - 30, by - 78), (x - 38, by - 78)],
-    )
-
-    pygame.draw.ellipse(surface, (60, 60, 70), (x - 22, y - 14, 20, 14))
-    pygame.draw.ellipse(surface, (60, 60, 70), (x + 2, y - 14, 20, 14))
-
-    coat_pts = [
-        (x - 22, by - 105),
-        (x + 22, by - 105),
-        (x + 38, by - 12),
-        (x - 38, by - 12),
+    tail_pts = [
+        (x - 18, by - 25),
+        (x - 42, by - 35 + tail_wave),
+        (x - 55, by - 60 + tail_wave),
+        (x - 46, by - 78 + tail_wave),
+        (x - 34, by - 72 + tail_wave),
     ]
-    pygame.draw.polygon(surface, RED, coat_pts)
+    pygame.draw.lines(surface, FUR_DARK, False, tail_pts, 6)
+    pygame.draw.circle(surface, FUR_DARK, tail_pts[-1], 4)
 
-    pygame.draw.rect(
-        surface, WHITE, (x - 40, by - 20, 80, 12), border_radius=5
-    )
-    pygame.draw.rect(
-        surface, WHITE, (x - 6, by - 105, 12, 92), border_radius=4
-    )
+    pygame.draw.line(surface, FUR_DARK, (x - 12, by - 22), (x - 16, y - 6), 8)
+    pygame.draw.line(surface, FUR_DARK, (x + 12, by - 22), (x + 16, y - 6), 8)
+    pygame.draw.ellipse(surface, RED, (x - 24, y - 12, 18, 12))
+    pygame.draw.ellipse(surface, RED, (x + 8, y - 12, 18, 12))
+    pygame.draw.rect(surface, WHITE, (x - 20, y - 13, 10, 4), border_radius=2)
+    pygame.draw.rect(surface, WHITE, (x + 12, y - 13, 10, 4), border_radius=2)
 
-    pygame.draw.rect(surface, DARK_RED, (x - 27, by - 65, 54, 10))
-    pygame.draw.rect(surface, GOLD, (x - 8, by - 66, 16, 12), 2)
+    sweater_rect = pygame.Rect(x - 23, by - 66, 46, 46)
+    pygame.draw.rect(surface, RED, sweater_rect, border_radius=12)
+    pygame.draw.rect(surface, GREEN, (x - 22, by - 48, 44, 11))
+    pygame.draw.circle(surface, GOLD, (x, by - 43), 3)
+    pygame.draw.rect(surface, WHITE, (x - 24, by - 25, 48, 7), border_radius=4)
+    pygame.draw.rect(surface, WHITE, (x - 18, by - 68, 36, 7), border_radius=4)
 
-    pygame.draw.line(surface, RED, (x - 20, by - 95), (x - 34, by - 65), 13)
-    pygame.draw.circle(surface, WHITE, (x - 34, by - 65), 8)
+    head_y = by - 88
+    pygame.draw.circle(surface, FUR_DARK, (x - 24, head_y), 11)
+    pygame.draw.circle(surface, FUR_LIGHT, (x - 24, head_y), 6)
+    pygame.draw.circle(surface, FUR_DARK, (x + 24, head_y), 11)
+    pygame.draw.circle(surface, FUR_LIGHT, (x + 24, head_y), 6)
 
-    lift = int(math.sin(tick * 0.15) * 8) - 18 if is_magic else 0
-    hand_x = x + 32
-    hand_y = by - 72 + lift
-    pygame.draw.line(surface, RED, (x + 20, by - 95), (hand_x, hand_y), 13)
-    pygame.draw.circle(surface, WHITE, (hand_x, hand_y), 8)
+    pygame.draw.circle(surface, FUR_DARK, (x, head_y), 21)
+    pygame.draw.circle(surface, FUR_LIGHT, (x - 7, head_y - 3), 9)
+    pygame.draw.circle(surface, FUR_LIGHT, (x + 7, head_y - 3), 9)
+    pygame.draw.ellipse(surface, FUR_LIGHT, (x - 16, head_y - 2, 32, 20))
 
-    staff_top_y = hand_y - 68
-    staff_bot_y = y if not is_magic else y - 12
-    pygame.draw.line(
-        surface, STAFF_COL, (hand_x + 3, staff_bot_y), (hand_x + 3, staff_top_y), 5
-    )
-    star_col = GOLD if not is_magic else (255, 255, 180)
-    draw_rotating_star(
+    pygame.draw.circle(surface, (25, 20, 20), (x - 6, head_y - 4), 3)
+    pygame.draw.circle(surface, WHITE, (x - 7, head_y - 5), 1)
+    if is_hovered:
+        pygame.draw.line(
+            surface, (25, 20, 20), (x + 3, head_y - 4), (x + 9, head_y - 4), 2
+        )
+    else:
+        pygame.draw.circle(surface, (25, 20, 20), (x + 6, head_y - 4), 3)
+        pygame.draw.circle(surface, WHITE, (x + 5, head_y - 5), 1)
+
+    pygame.draw.circle(surface, FUR_DARK, (x - 3, head_y + 4), 1)
+    pygame.draw.circle(surface, FUR_DARK, (x + 3, head_y + 4), 1)
+    pygame.draw.arc(
         surface,
-        (hand_x + 3, staff_top_y - 4),
-        12 if is_magic else 9,
-        5,
-        star_col,
-        tick * 0.05,
+        (90, 45, 25),
+        (x - 10, head_y + 4, 20, 11),
+        math.pi,
+        2 * math.pi,
+        2,
     )
-
-    head_y = by - 122
-    pygame.draw.circle(surface, FACE, (x, head_y), 16)
-    pygame.draw.circle(surface, (240, 120, 120), (x - 7, head_y + 2), 3)
-    pygame.draw.circle(surface, (240, 120, 120), (x + 7, head_y + 2), 3)
-    pygame.draw.circle(surface, (30, 30, 40), (x - 5, head_y - 3), 2)
-    pygame.draw.circle(surface, (30, 30, 40), (x + 5, head_y - 3), 2)
-    pygame.draw.circle(surface, (220, 50, 60), (x, head_y + 1), 3)
-
-    beard_pts = [
-        (x - 16, head_y + 2),
-        (x + 16, head_y + 2),
-        (x + 12, head_y + 34),
-        (x, head_y + 42),
-        (x - 12, head_y + 34),
-    ]
-    pygame.draw.polygon(surface, WHITE, beard_pts)
-    pygame.draw.ellipse(surface, WHITE, (x - 12, head_y + 3, 12, 6))
-    pygame.draw.ellipse(surface, WHITE, (x, head_y + 3, 12, 6))
-
     hat_pts = [
-        (x - 17, head_y - 8),
-        (x + 17, head_y - 8),
-        (x + 4, head_y - 34),
-        (x - 14, head_y - 26),
+        (x - 19, head_y - 14),
+        (x + 19, head_y - 14),
+        (x + 6, head_y - 42),
+        (x - 15, head_y - 34),
     ]
     pygame.draw.polygon(surface, RED, hat_pts)
     pygame.draw.rect(
-        surface, WHITE, (x - 19, head_y - 13, 38, 9), border_radius=4
+        surface, WHITE, (x - 21, head_y - 18, 42, 8), border_radius=4
     )
-    pygame.draw.circle(surface, WHITE, (x - 15, head_y - 25), 6)
+    pygame.draw.circle(surface, WHITE, (x - 16, head_y - 34), 6)
+
+    type_l = int(math.sin(tick * 0.45) * 2) if is_magic else 0
+    type_r = int(math.cos(tick * 0.45) * 2) if is_magic else 0
+
+    lap_x = x + 16
+    lap_y = by - 36
+
+    pygame.draw.line(
+        surface, RED, (x - 18, by - 58), (lap_x - 6, lap_y + type_l), 9
+    )
+    pygame.draw.circle(surface, FUR_LIGHT, (lap_x - 6, lap_y + type_l), 5)
+
+    pygame.draw.polygon(
+        surface,
+        LAPTOP_DARK,
+        [
+            (lap_x - 14, lap_y + 4),
+            (lap_x + 28, lap_y + 4),
+            (lap_x + 34, lap_y + 9),
+            (lap_x - 10, lap_y + 9),
+        ],
+    )
+    lid_pts = [
+        (lap_x + 14, lap_y + 4),
+        (lap_x + 28, lap_y + 4),
+        (lap_x + 36, lap_y - 24),
+        (lap_x + 21, lap_y - 24),
+    ]
+    pygame.draw.polygon(surface, LAPTOP_SILVER, lid_pts)
+    pygame.draw.polygon(surface, (140, 155, 175), lid_pts, 1)
+
+    pygame.draw.circle(surface, GOLD, (lap_x + 25, lap_y - 10), 3)
+
+    pygame.draw.line(
+        surface, RED, (x + 16, by - 58), (lap_x + 8, lap_y + type_r), 9
+    )
+    pygame.draw.circle(surface, FUR_LIGHT, (lap_x + 8, lap_y + type_r), 5)
+
+
+def draw_speech_bubble(surface, text_surf, anchor_x, anchor_y, alpha=255):
+
+    if alpha <= 0:
+        return
+
+    pad_x, pad_y = 14, 9
+    bw = text_surf.get_width() + pad_x * 2
+    bh = text_surf.get_height() + pad_y * 2
+
+    bubble_surf = pygame.Surface((bw + 10, bh + 18), pygame.SRCALPHA)
+
+    rect = pygame.Rect(5, 4, bw, bh)
+    pygame.draw.rect(bubble_surf, (18, 28, 58, 235), rect, border_radius=10)
+    pygame.draw.rect(bubble_surf, (255, 215, 0, 230), rect, 2, border_radius=10)
+
+    tail_x = min(bw - 12, max(24, 48))
+    tail_pts = [
+        (tail_x - 6, 4 + bh - 1),
+        (tail_x + 8, 4 + bh - 1),
+        (tail_x - 2, 4 + bh + 11),
+    ]
+    pygame.draw.polygon(bubble_surf, (18, 28, 58, 235), tail_pts)
+    pygame.draw.line(
+        bubble_surf,
+        (255, 215, 0, 230),
+        (tail_x - 6, 4 + bh),
+        (tail_x - 2, 4 + bh + 11),
+        2,
+    )
+    pygame.draw.line(
+        bubble_surf,
+        (255, 215, 0, 230),
+        (tail_x + 8, 4 + bh),
+        (tail_x - 2, 4 + bh + 11),
+        2,
+    )
+
+    bubble_surf.blit(text_surf, (5 + pad_x, 4 + pad_y))
+    bubble_surf.set_alpha(alpha)
+
+    draw_x = max(12, anchor_x - 45)
+    draw_y = anchor_y - bh - 16
+    surface.blit(bubble_surf, (draw_x, draw_y))
