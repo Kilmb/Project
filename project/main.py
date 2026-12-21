@@ -12,15 +12,26 @@ from graphics import (
 pygame.init()
 pygame.mixer.init()
 
-MUSIC_FILE = "last_christmas.mp3"
-has_music = False
-if os.path.exists(MUSIC_FILE):
+PLAYLIST = ["LC.mp3", "HNY.mp3"]
+available_tracks = [f for f in PLAYLIST if os.path.exists(f)]
+current_track_idx = 0
+
+MUSIC_END = pygame.USEREVENT + 1
+pygame.mixer.music.set_endevent(MUSIC_END)
+pygame.mixer.music.set_volume(0.6)
+
+
+def play_next_track():
+    global current_track_idx
+    if not available_tracks:
+        return
     try:
-        pygame.mixer.music.load(MUSIC_FILE)
-        pygame.mixer.music.set_volume(0.6)
-        has_music = True
+        pygame.mixer.music.load(available_tracks[current_track_idx])
+        pygame.mixer.music.play()
+        current_track_idx = (current_track_idx + 1) % len(available_tracks)
     except pygame.error:
-        has_music = False
+        pass
+
 
 BASE_W, BASE_H = 800, 700
 screen = pygame.display.set_mode((BASE_W, BASE_H), pygame.RESIZABLE)
@@ -240,13 +251,14 @@ while running:
             screen = pygame.display.set_mode(
                 (max(300, event.w), max(250, event.h)), pygame.RESIZABLE
             )
+        elif event.type == MUSIC_END:
+            play_next_track()
         elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             if is_star_hovered and state == "IDLE":
                 state = "MAGIC"
                 magic_y = TREE_BASE_Y + 20
                 magic_timer = 0
-                if has_music:
-                    pygame.mixer.music.play(-1)
+                play_next_track()
 
     canvas.fill(BG_COLOR)
 
