@@ -101,9 +101,10 @@ snow_ridge = pygame.transform.rotate(
 SNOW_TEXT_POS = (635, 642)
 
 EGE_PHRASES = [
-    "ЕГЭ по инфе: 100 баллов! [0 errors]",
     "while ege != 100: study()",
     "Продолжаем учиться на kod101!",
+    "if megapolis: return skip()",
+    "ЕГЭ по инфе: 100 баллов! [0 errors]",
     "import happy_2027 as holiday"
 ]
 
